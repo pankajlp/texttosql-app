@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TextToSQL</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --ink:#e2e8f0; --muted:#94a3b8;
+            --accent:#38bdf8; --border:#334155; --err:#f87171; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+           background:var(--bg); color:var(--ink); }
+    .wrap { max-width:820px; margin:0 auto; padding:32px 16px; }
+    h1 { margin:0 0 4px; font-size:1.6rem; }
+    p.sub { margin:0 0 24px; color:var(--muted); }
+    .card { background:var(--card); border:1px solid var(--border);
+            border-radius:12px; padding:16px; margin-bottom:16px; }
+    textarea { width:100%; background:#0b1220; color:var(--ink);
+               border:1px solid var(--border); border-radius:8px; padding:12px;
+               font-size:1rem; resize:vertical; min-height:70px; }
+    button { background:var(--accent); color:#062033; border:none; font-weight:600;
+             padding:10px 18px; border-radius:8px; cursor:pointer; font-size:1rem; }
+    button:disabled { opacity:.6; cursor:default; }
+    .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .chip { background:#0b1220; border:1px solid var(--border); color:var(--muted);
+            padding:6px 10px; border-radius:20px; font-size:.85rem; cursor:pointer; }
+    .chip:hover { color:var(--ink); border-color:var(--accent); }
+    pre { background:#0b1220; border:1px solid var(--border); border-radius:8px;
+          padding:12px; overflow-x:auto; margin:0; color:#7dd3fc; }
+    table { width:100%; border-collapse:collapse; font-size:.9rem; }
+    th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); }
+    th { color:var(--accent); }
+    .tag { display:inline-block; font-size:.7rem; text-transform:uppercase;
+           letter-spacing:.05em; padding:2px 8px; border-radius:20px;
+           background:#0b1220; border:1px solid var(--border); color:var(--muted); }
+    .err { color:var(--err); }
+    label { display:block; color:var(--muted); font-size:.8rem; margin-bottom:6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>TextToSQL <span class="tag" id="mode">demo</span></h1>
+    <p class="sub">Ask a question in plain English. The model writes SQL, we run it read-only.</p>
+
+    <div class="card">
+      <label for="q">Your question</label>
+      <textarea id="q" placeholder="e.g. Which customer generated the most revenue?"></textarea>
+      <div style="margin-top:12px;">
+        <button id="go">Generate &amp; Run</button>
+      </div>
+      <div class="chips" id="examples">
+        <span class="chip">How many customers are there?</span>
+        <span class="chip">Total revenue per customer</span>
+        <span class="chip">Most popular products</span>
+        <span class="chip">Customers by country</span>
+      </div>
+    </div>
+
+    <div id="out"></div>
+  </div>
+
+  <script>
+    const q = document.getElementById("q");
+    const out = document.getElementById("out");
+    const go = document.getElementById("go");
+    const modeTag = document.getElementById("mode");
+
+    document.querySelectorAll(".chip").forEach(c =>
+      c.addEventListener("click", () => { q.value = c.textContent; run(); })
+    );
+    go.addEventListener("click", run);
+    q.addEventListener("keydown", e => {
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) run();
+    });
+
+    async function run() {
+      const question = q.value.trim();
+      if (!question) return;
+      go.disabled = true; go.textContent = "Running…";
+      out.innerHTML = "";
+      try {
+        const res = await fetch("/api/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question })
+        });
+        const data = await res.json();
+        render(data);
+      } catch (err) {
+        out.innerHTML = `<div class="card err">Request failed: ${err}</div>`;
+      } finally {
+        go.disabled = false; go.textContent = "Generate & Run";
+      }
+    }
+
+    function render(data) {
+      if (data.mode) modeTag.textContent = data.mode;
+      let html = "";
+      if (data.sql) {
+        html += `<div class="card"><label>Generated SQL</label><pre>${esc(data.sql)}</pre></div>`;
+      }
+      if (data.error) {
+        html += `<div class="card err">${esc(data.error)}</div>`;
+      } else if (data.columns) {
+        html += `<div class="card">${table(data.columns, data.rows)}</div>`;
+      }
+      out.innerHTML = html;
+    }
+
+    function table(cols, rows) {
+      if (!rows.length) return "<em>No rows returned.</em>";
+      const head = cols.map(c => `<th>${esc(c)}</th>`).join("");
+      const body = rows.map(r =>
+        `<tr>${r.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("");
+      return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    }
+
+    const esc = s => String(s ?? "").replace(/[&<>]/g,
+      c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;" }[c]));
+  </script>
+</body>
+</html>

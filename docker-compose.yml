@@ -1,0 +1,17 @@
+# Local development / demo. Run:  docker compose up --build
+services:
+  texttosql:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # Leave OPENAI_API_KEY unset to run in offline DEMO mode.
+      # For a real LLM, set these (works with OpenAI, DeepSeek, Groq, Ollama, ...):
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      - MODEL=${MODEL:-gpt-4o-mini}
+    volumes:
+      - texttosql-data:/data
+
+volumes:
+  texttosql-data:
